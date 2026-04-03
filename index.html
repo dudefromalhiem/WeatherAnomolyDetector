@@ -1,0 +1,1394 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>W.A.D.D // Weather Anomaly Detection</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,300&family=Orbitron:wght@400;500;700;900&display=swap"
+    rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg-deep: #04091f;
+      --bg-panel: #070e30;
+      --bg-surface: #0c1545;
+      --bg-surface2: #101c55;
+      --accent-cyan: #00e5ff;
+      --accent-neon: #39ff14;
+      --accent-magenta: #ff2cf1;
+      --severity-amber: #ffb800;
+      --severity-red: #ff2346;
+      --text-primary: #d8eeff;
+      --text-muted: #4a6fa0;
+      --border: rgba(0, 229, 255, 0.18);
+      --border-glow: rgba(0, 229, 255, 0.06);
+      --glow-cyan: 0 0 15px rgba(0, 229, 255, 0.25);
+      --glow-neon: 0 0 15px rgba(57, 255, 20, 0.35);
+      --font-display: 'Orbitron', sans-serif;
+      --font-body: 'IBM Plex Mono', monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      background-color: var(--bg-deep);
+      background-image:
+        linear-gradient(rgba(0, 229, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.025) 1px, transparent 1px);
+      background-size: 44px 44px;
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── SCANLINE ────────────────────────── */
+    .scanlines {
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(to bottom,
+          transparent,
+          transparent 2px,
+          rgba(0, 0, 0, 0.18) 2px,
+          rgba(0, 0, 0, 0.18) 4px);
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .scan-beam {
+      position: fixed;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(to bottom, transparent, rgba(0, 229, 255, 0.06), transparent);
+      animation: beam 8s linear infinite;
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    @keyframes beam {
+      from {
+        top: -3px;
+      }
+
+      to {
+        top: 100vh;
+      }
+    }
+
+    /* ── HEADER ──────────────────────────── */
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1.5rem;
+      background: linear-gradient(to right, #040a22, #060e30, #040a22);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 0 30px rgba(0, 229, 255, 0.06);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .logo {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 900;
+      letter-spacing: 0.15em;
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      color: var(--text-primary);
+    }
+
+    .logo-icon {
+      width: 12px;
+      height: 12px;
+      background: var(--accent-magenta);
+      box-shadow: 0 0 12px var(--accent-magenta), 0 0 24px rgba(255, 44, 241, 0.3);
+      transform: rotate(45deg);
+    }
+
+    .logo span {
+      color: var(--accent-cyan);
+    }
+
+    .logo-sub {
+      font-family: var(--font-body);
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      letter-spacing: 0.08em;
+      font-weight: 300;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .city-form {
+      display: flex;
+      gap: 0;
+    }
+
+    #city-input {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-right: none;
+      color: var(--text-primary);
+      padding: 0.5rem 0.9rem;
+      width: 220px;
+      outline: none;
+      transition: all 0.2s;
+    }
+
+    #city-input::placeholder {
+      color: var(--text-muted);
+      font-weight: 300;
+    }
+
+    #city-input:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.1);
+      background: var(--bg-surface2);
+    }
+
+    .btn-fetch {
+      font-family: var(--font-display);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      background: var(--accent-cyan);
+      color: var(--bg-deep);
+      border: 1px solid var(--accent-cyan);
+      padding: 0.5rem 1.1rem;
+      cursor: pointer;
+      font-weight: 700;
+      transition: all 0.2s;
+    }
+
+    .btn-fetch:hover {
+      background: #33eeff;
+      box-shadow: 0 0 16px var(--accent-cyan);
+    }
+
+    .btn-demo {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      background: transparent;
+      color: var(--accent-neon);
+      border: 1px solid rgba(57, 255, 20, 0.4);
+      padding: 0.5rem 0.9rem;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+
+    .btn-demo:hover {
+      background: rgba(57, 255, 20, 0.08);
+      box-shadow: var(--glow-neon);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      flex-shrink: 0;
+      transition: all 0.3s;
+    }
+
+    .status-dot.active {
+      background: var(--accent-neon);
+      box-shadow: var(--glow-neon);
+      animation: pulse 2s infinite;
+    }
+
+    .status-dot.error {
+      background: var(--severity-red);
+      animation: none;
+    }
+
+    /* ── MAIN LAYOUT ─────────────────────── */
+    .dashboard {
+      display: flex;
+      gap: 0.75rem;
+      padding: 0.75rem;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* ── LEFT PANEL ──────────────────────── */
+    .panel-left {
+      width: 270px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--bg-surface) transparent;
+    }
+
+    .panel-left::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .panel-left::-webkit-scrollbar-thumb {
+      background: var(--bg-surface2);
+      border-radius: 2px;
+    }
+
+    .card {
+      background: linear-gradient(135deg, var(--bg-panel) 0%, #080f2e 100%);
+      border: 1px solid var(--border);
+      box-shadow: 0 0 20px var(--border-glow), inset 0 0 20px rgba(0, 229, 255, 0.015);
+      padding: 0.9rem 1rem;
+      position: relative;
+    }
+
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(to right, transparent, var(--accent-cyan), transparent);
+      opacity: 0.4;
+    }
+
+    .card-title {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      color: var(--accent-cyan);
+      margin-bottom: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* ── VARIABLE TOGGLES ────────────────── */
+    .var-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.4rem;
+    }
+
+    .var-grid .toggle-pill:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+
+    .toggle-pill {
+      font-family: var(--font-display);
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      font-weight: 700;
+      background: var(--bg-surface);
+      border: 1px solid rgba(0, 229, 255, 0.1);
+      color: var(--text-muted);
+      padding: 0.5rem 0.5rem;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: all 0.15s;
+    }
+
+    .toggle-pill:hover {
+      border-color: rgba(0, 229, 255, 0.3);
+      color: var(--text-primary);
+    }
+
+    .toggle-pill.active {
+      background: rgba(0, 229, 255, 0.12);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.15), inset 0 0 10px rgba(0, 229, 255, 0.05);
+    }
+
+    .badge {
+      font-family: var(--font-body);
+      font-size: 0.6rem;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 2px;
+      background: rgba(255, 35, 70, 0.15);
+      color: var(--severity-red);
+      border: 1px solid rgba(255, 35, 70, 0.3);
+      display: none;
+    }
+
+    .badge.show {
+      display: inline;
+    }
+
+    .toggle-pill.active .badge {
+      background: rgba(255, 35, 70, 0.25);
+    }
+
+    /* ── SLIDER ──────────────────────────── */
+    .slider-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 3px;
+      background: linear-gradient(to right, var(--accent-cyan) var(--pct, 25%), var(--bg-surface2) var(--pct, 25%));
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      background: var(--accent-cyan);
+      border: 2px solid var(--bg-deep);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--accent-cyan);
+      transition: box-shadow 0.2s;
+    }
+
+    input[type="range"]:hover::-webkit-slider-thumb {
+      box-shadow: 0 0 14px var(--accent-cyan);
+    }
+
+    .slider-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .slider-val {
+      color: var(--accent-cyan);
+      font-weight: 600;
+      font-family: var(--font-display);
+    }
+
+    /* ── SUMMARY CARD ────────────────────── */
+    .summary-today-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      margin-bottom: 0.2rem;
+    }
+
+    .summary-today-val {
+      font-family: var(--font-display);
+      font-size: 2.2rem;
+      font-weight: 900;
+      color: var(--accent-neon);
+      text-shadow: 0 0 20px rgba(57, 255, 20, 0.4);
+      line-height: 1;
+      margin-bottom: 1rem;
+    }
+
+    .stat-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-bottom: 0.9rem;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.7rem;
+      padding-bottom: 0.3rem;
+      border-bottom: 1px solid rgba(0, 229, 255, 0.05);
+    }
+
+    .stat-key {
+      color: var(--text-muted);
+    }
+
+    .stat-val {
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .verdict-box {
+      padding: 0.6rem 0.8rem;
+      text-align: center;
+      border-left: 3px solid var(--text-muted);
+      background: var(--bg-surface);
+      transition: all 0.3s;
+    }
+
+    .verdict-text {
+      font-family: var(--font-display);
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+
+    .verdict-box.normal {
+      border-color: var(--accent-neon);
+    }
+
+    .verdict-box.moderate {
+      border-color: var(--severity-amber);
+    }
+
+    .verdict-box.severe {
+      border-color: var(--severity-red);
+    }
+
+    .verdict-text.normal {
+      color: var(--accent-neon);
+      text-shadow: var(--glow-neon);
+    }
+
+    .verdict-text.moderate {
+      color: var(--severity-amber);
+    }
+
+    .verdict-text.severe {
+      color: var(--severity-red);
+      text-shadow: 0 0 10px rgba(255, 35, 70, 0.5);
+    }
+
+    /* ── DATA I/O ────────────────────────── */
+    .drop-zone {
+      border: 1px dashed rgba(0, 229, 255, 0.2);
+      padding: 1rem;
+      text-align: center;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      position: relative;
+      transition: all 0.2s;
+      background: var(--bg-surface);
+      letter-spacing: 0.05em;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+      background: rgba(0, 229, 255, 0.04);
+    }
+
+    #csv-file-input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    .drop-icon {
+      font-size: 1.2rem;
+      display: block;
+      margin-bottom: 0.3rem;
+      opacity: 0.6;
+    }
+
+    .btn-export {
+      width: 100%;
+      margin-top: 0.5rem;
+      font-family: var(--font-display);
+      font-size: 0.6rem;
+      letter-spacing: 0.12em;
+      background: transparent;
+      color: var(--text-muted);
+      border: 1px solid rgba(90, 127, 160, 0.3);
+      padding: 0.5rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-export:hover:not(:disabled) {
+      border-color: var(--text-primary);
+      color: var(--text-primary);
+    }
+
+    .btn-export:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    /* ── RIGHT PANEL (CHART) ─────────────── */
+    .panel-right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(135deg, var(--bg-panel) 0%, #060c28 100%);
+      border: 1px solid var(--border);
+      box-shadow: 0 0 30px var(--border-glow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .panel-right::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(to right, transparent, var(--accent-cyan), var(--accent-magenta), var(--accent-cyan), transparent);
+      opacity: 0.5;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 1rem 0;
+      flex-shrink: 0;
+    }
+
+    .chart-title {
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      letter-spacing: 0.2em;
+      color: var(--accent-cyan);
+    }
+
+    .chart-city {
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.15em;
+    }
+
+    .chart-container {
+      flex: 1;
+      position: relative;
+      padding: 0.5rem 1rem 0.5rem;
+      min-height: 0;
+    }
+
+    #anomaly-chart {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    /* Loading overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(4, 9, 31, 0.9);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 1rem;
+      z-index: 5;
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      letter-spacing: 0.2em;
+      color: var(--accent-cyan);
+      backdrop-filter: blur(4px);
+    }
+
+    .loading-overlay.hidden {
+      display: none;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 2px solid rgba(0, 229, 255, 0.15);
+      border-top-color: var(--accent-cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* Empty state */
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .empty-state.hidden {
+      display: none;
+    }
+
+    .empty-icon {
+      font-size: 2.5rem;
+      filter: grayscale(1) opacity(0.3);
+    }
+
+    .empty-title {
+      font-family: var(--font-display);
+      font-size: 0.75rem;
+      letter-spacing: 0.2em;
+      color: var(--text-muted);
+    }
+
+    .empty-sub {
+      font-size: 0.65rem;
+      color: rgba(74, 111, 160, 0.6);
+    }
+
+    /* Legend */
+    .chart-legend {
+      display: flex;
+      gap: 1.5rem;
+      padding: 0.6rem 1rem;
+      border-top: 1px solid var(--border);
+      background: rgba(4, 9, 31, 0.5);
+      flex-shrink: 0;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .swatch.normal {
+      background: var(--accent-cyan);
+    }
+
+    .swatch.moderate {
+      background: var(--severity-amber);
+    }
+
+    .swatch.severe {
+      background: var(--severity-red);
+    }
+
+    .swatch.live {
+      background: var(--accent-neon);
+      box-shadow: var(--glow-neon);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1);
+      }
+
+      50% {
+        opacity: 0.5;
+        transform: scale(1.5);
+      }
+    }
+
+    /* ── ERROR TOAST ─────────────────────── */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      background: var(--bg-surface2);
+      border: 1px solid var(--severity-red);
+      box-shadow: 0 0 20px rgba(255, 35, 70, 0.2);
+      color: var(--text-primary);
+      font-size: 0.72rem;
+      padding: 0.75rem 1rem;
+      max-width: 320px;
+      z-index: 10000;
+      display: none;
+      font-family: var(--font-body);
+    }
+
+    #toast.show {
+      display: block;
+      animation: slideIn 0.3s ease;
+    }
+
+    #toast strong {
+      color: var(--severity-red);
+      font-family: var(--font-display);
+      font-size: 0.65rem;
+      letter-spacing: 0.1em;
+      display: block;
+      margin-bottom: 0.25rem;
+    }
+
+    @keyframes slideIn {
+      from {
+        transform: translateY(10px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="scanlines"></div>
+  <div class="scan-beam"></div>
+
+  <header class="app-header">
+    <div style="display:flex;align-items:center;gap:1rem;">
+      <div class="logo">
+        <div class="logo-icon"></div>
+        W.A.D.D <span>//</span>
+      </div>
+      <div class="logo-sub">WEATHER ANOMALY DETECTION DASHBOARD</div>
+    </div>
+    <div class="header-right">
+      <div class="status-dot" id="status-dot"></div>
+      <button class="btn-demo" id="demo-btn">⚡ LOAD DEMO</button>
+      <form class="city-form" id="city-form">
+        <input type="text" id="city-input" placeholder="ENTER CITY..." autocomplete="off">
+        <button type="submit" class="btn-fetch">FETCH</button>
+      </form>
+    </div>
+  </header>
+
+  <div class="dashboard">
+    <!-- LEFT PANEL -->
+    <aside class="panel-left">
+
+      <div class="card">
+        <div class="card-title">VARIABLES</div>
+        <div class="var-grid" id="var-toggles">
+          <button class="toggle-pill active" data-var="temp">TEMP <span class="badge" id="badge-temp"></span></button>
+          <button class="toggle-pill" data-var="precip">PRECIP <span class="badge" id="badge-precip"></span></button>
+          <button class="toggle-pill" data-var="humidity">HUMID <span class="badge" id="badge-humidity"></span></button>
+          <button class="toggle-pill" data-var="windspeed">WIND <span class="badge"
+              id="badge-windspeed"></span></button>
+          <button class="toggle-pill" data-var="pressure">PRESS <span class="badge" id="badge-pressure"></span></button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">IQR SENSITIVITY</div>
+        <div class="slider-wrap">
+          <input type="range" id="k-slider" min="1.0" max="3.0" step="0.1" value="1.5">
+          <div class="slider-meta">
+            <span>← LESS</span>
+            <span class="slider-val" id="k-display">k = 1.5</span>
+            <span>MORE →</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="summary-card">
+        <div class="card-title">LIVE SUMMARY // <span id="sum-month" style="color:var(--text-muted)">--</span></div>
+        <div class="summary-today-label">TODAY'S READING</div>
+        <div class="summary-today-val" id="sum-today">--</div>
+        <div class="stat-grid">
+          <div class="stat-row"><span class="stat-key">BASELINE μ</span><span class="stat-val" id="sum-mu">--</span>
+          </div>
+          <div class="stat-row"><span class="stat-key">BASELINE σ</span><span class="stat-val" id="sum-sigma">--</span>
+          </div>
+          <div class="stat-row"><span class="stat-key">IQR BOUNDS</span><span class="stat-val" id="sum-bounds">--</span>
+          </div>
+          <div class="stat-row"><span class="stat-key">Z-SCORE</span><span class="stat-val" id="sum-z">--</span></div>
+        </div>
+        <div class="verdict-box" id="verdict-box">
+          <div class="verdict-text" id="verdict-text">AWAITING DATA</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">DATA I/O</div>
+        <div class="drop-zone" id="drop-zone">
+          <span class="drop-icon">📂</span>
+          DRAG CSV HERE OR CLICK TO BROWSE
+          <input type="file" id="csv-input" accept=".csv">
+        </div>
+        <button class="btn-export" id="export-btn" disabled>↓ EXPORT ANOMALIES (.CSV)</button>
+      </div>
+
+    </aside>
+
+    <!-- RIGHT PANEL -->
+    <section class="panel-right">
+      <div class="chart-header">
+        <span class="chart-title">ANOMALY TIMELINE</span>
+        <span class="chart-city" id="chart-city"></span>
+      </div>
+      <div class="chart-container">
+        <div class="loading-overlay hidden" id="loading">
+          <div class="spinner"></div>
+          FETCHING NEURAL DATA...
+        </div>
+        <div class="empty-state" id="empty-state">
+          <div class="empty-icon">🌐</div>
+          <div class="empty-title">NO DATA LOADED</div>
+          <div class="empty-sub">Enter a city name above or click LOAD DEMO</div>
+        </div>
+        <canvas id="anomaly-chart"></canvas>
+      </div>
+      <div class="chart-legend">
+        <div class="legend-item">
+          <div class="swatch normal"></div> NORMAL
+        </div>
+        <div class="legend-item">
+          <div class="swatch moderate"></div> MODERATE ANOMALY
+        </div>
+        <div class="legend-item">
+          <div class="swatch severe"></div> SEVERE ANOMALY
+        </div>
+        <div class="legend-item">
+          <div class="swatch live"></div> TODAY (LIVE)
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast"><strong>⚠ ERROR</strong><span id="toast-msg"></span></div>
+
+  <script>
+    // ═══════════════════════════════════════════════
+    //  STATS ENGINE
+    // ═══════════════════════════════════════════════
+    function getMonth(dateStr) {
+      const d = new Date(dateStr + 'T12:00:00');
+      return isNaN(d) ? 0 : d.getMonth();
+    }
+
+    function mean(arr) {
+      if (!arr.length) return 0;
+      return arr.reduce((a, b) => a + b, 0) / arr.length;
+    }
+
+    function stdDev(arr, mu) {
+      if (arr.length <= 1) return 0;
+      return Math.sqrt(arr.reduce((a, v) => a + (v - mu) ** 2, 0) / arr.length);
+    }
+
+    function quartile(sorted, q) {
+      if (!sorted.length) return 0;
+      const pos = (sorted.length - 1) * q;
+      const base = Math.floor(pos);
+      const frac = pos - base;
+      return sorted[base + 1] !== undefined
+        ? sorted[base] + frac * (sorted[base + 1] - sorted[base])
+        : sorted[base];
+    }
+
+    function computeBaselines(data, variable) {
+      // Use all data except the last entry (today) for baseline
+      const hist = data.length > 1 ? data.slice(0, -1) : data;
+      const byMonth = Array.from({ length: 12 }, () => []);
+
+      hist.forEach(d => {
+        const v = parseFloat(d[variable]);
+        if (!isNaN(v)) byMonth[getMonth(d.datetime)].push(v);
+      });
+
+      return byMonth.map(vals => {
+        if (!vals.length) return { mu: 0, sigma: 0, q1: 0, q3: 0, iqr: 0 };
+        const sorted = [...vals].sort((a, b) => a - b);
+        const mu = mean(vals);
+        const sigma = stdDev(vals, mu);
+        const q1 = quartile(sorted, 0.25);
+        const q3 = quartile(sorted, 0.75);
+        const iqr = Math.max(q3 - q1, 0.001); // prevent division issues
+        return { mu, sigma, q1, q3, iqr };
+      });
+    }
+
+    function flagAnomalies(data, variable, baselines, k) {
+      return data.map((d, i) => {
+        const val = parseFloat(d[variable]) || 0;
+        const m = getMonth(d.datetime);
+        const b = baselines[m];
+        const z = b.sigma > 0 ? (val - b.mu) / b.sigma : 0;
+        const lo = b.q1 - k * b.iqr;
+        const hi = b.q3 + k * b.iqr;
+        const outlier = val < lo || val > hi;
+        let severity = 'normal';
+        if (outlier) severity = Math.abs(z) > 3 ? 'severe' : 'moderate';
+        return {
+          ...d,
+          _val: val,
+          zScore: z,
+          lo, hi,
+          mu: b.mu, sigma: b.sigma,
+          severity,
+          isToday: i === data.length - 1
+        };
+      });
+    }
+
+    // ═══════════════════════════════════════════════
+    //  API
+    // ═══════════════════════════════════════════════
+    const API_KEY = 'NZ7QAFS2NUE4RKKZBNNBHCEQ8';
+    // ⚠ Free-tier key — 1,000 records/day, no billing card on file.
+    // For production, proxy via a Vercel/Netlify serverless function.
+
+    async function fetchWeatherData(city) {
+      const today = new Date();
+      const start = new Date(today);
+      start.setFullYear(today.getFullYear() - 1);
+      const startStr = start.toISOString().split('T')[0];
+      const endStr = today.toISOString().split('T')[0];
+
+      const url = `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/`
+        + `${encodeURIComponent(city)}/${startStr}/${endStr}`
+        + `?unitGroup=metric&elements=datetime,temp,precip,humidity,windspeed,pressure`
+        + `&include=days&key=${API_KEY}&contentType=json`;
+
+      const res = await fetch(url);
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) throw new Error('Invalid or expired API key.');
+        if (res.status === 429) throw new Error('Daily API quota hit (1,000 records/day). Try tomorrow or use CSV upload.');
+        throw new Error(`City "${city}" not found, or network error (HTTP ${res.status}).`);
+      }
+
+      const json = await res.json();
+      if (!json.days || !json.days.length) throw new Error('No data returned for this location.');
+
+      const rows = json.days.map(d => ({
+        datetime: d.datetime,
+        temp: parseFloat(d.temp) ?? 0,
+        precip: parseFloat(d.precip) ?? 0,
+        humidity: parseFloat(d.humidity) ?? 0,
+        windspeed: parseFloat(d.windspeed) ?? 0,
+        pressure: parseFloat(d.pressure) ?? 0,
+      })).sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+
+      return rows;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  DEMO DATA GENERATOR (synthetic, all 12 months)
+    // ═══════════════════════════════════════════════
+    function generateDemoData() {
+      // Monthly baselines for a tropical South Asian city
+      const means = {
+        temp: [22, 23, 26, 29, 31, 29, 27, 27, 27, 26, 24, 22],
+        precip: [8, 4, 6, 12, 55, 115, 145, 125, 95, 75, 38, 12],
+        humidity: [65, 62, 59, 64, 74, 84, 88, 86, 84, 81, 74, 67],
+        windspeed: [12, 11, 13, 16, 17, 15, 14, 13, 14, 12, 11, 10],
+        pressure: [1015, 1014, 1012, 1010, 1008, 1006, 1006, 1007, 1008, 1010, 1013, 1015]
+      };
+      const sds = {
+        temp: [2, 2, 2, 2, 2, 2, 1.5, 1.5, 2, 2, 2, 2],
+        precip: [4, 3, 3, 7, 18, 28, 32, 28, 22, 18, 14, 7],
+        humidity: [5, 5, 5, 5, 5, 4, 4, 4, 4, 5, 5, 5],
+        windspeed: [3, 3, 3, 4, 4, 3, 3, 3, 3, 3, 3, 3],
+        pressure: [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3]
+      };
+
+      // Seed-like deterministic noise using a simple LCG
+      let seed = 42;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) & 0xffffffff;
+        return (seed >>> 0) / 0xffffffff;
+      }
+      function randn() {
+        // Box-Muller
+        return Math.sqrt(-2 * Math.log(rand() + 1e-10)) * Math.cos(2 * Math.PI * rand());
+      }
+
+      const data = [];
+      const start = new Date('2022-01-01T12:00:00');
+      const today = new Date();
+      today.setHours(12, 0, 0, 0);
+      const cur = new Date(start);
+
+      while (cur <= today) {
+        const m = cur.getMonth();
+        const ds = cur.toISOString().split('T')[0];
+        const row = { datetime: ds };
+        ['temp', 'precip', 'humidity', 'windspeed', 'pressure'].forEach(v => {
+          let val = means[v][m] + sds[v][m] * randn();
+          // inject ~2% anomalies
+          if (rand() < 0.022) val += (rand() > 0.5 ? 1 : -1) * sds[v][m] * (3.5 + rand() * 2);
+          row[v] = Math.max(0, parseFloat(val.toFixed(1)));
+        });
+        // Force today entry to have a plausible "live" value
+        if (cur.getTime() === today.getTime()) {
+          const m2 = today.getMonth();
+          ['temp', 'precip', 'humidity', 'windspeed', 'pressure'].forEach(v => {
+            row[v] = parseFloat((means[v][m2] + sds[v][m2] * randn() * 0.5).toFixed(1));
+          });
+        }
+        data.push(row);
+        cur.setDate(cur.getDate() + 1);
+      }
+      return data;
+    }
+
+    // ═══════════════════════════════════════════════
+    //  CHART RENDERER
+    // ═══════════════════════════════════════════════
+    let chartInst = null;
+
+    const C_CYAN = '#00e5ff';
+    const C_NEON = '#39ff14';
+    const C_AMBER = '#ffb800';
+    const C_RED = '#ff2346';
+    const C_PANEL = '#070e30';
+    const C_TEXT = '#d8eeff';
+    const C_MUTED = '#4a6fa0';
+    const C_GRID = 'rgba(0,229,255,0.06)';
+
+    function renderChart(flagged, variable) {
+      const ctx = document.getElementById('anomaly-chart').getContext('2d');
+      if (chartInst) { chartInst.destroy(); chartInst = null; }
+
+      // Downsample for performance if > 800 pts
+      let pts = flagged;
+      if (flagged.length > 800) {
+        const step = Math.ceil(flagged.length / 700);
+        pts = flagged.filter((_, i) => i % step === 0 || i === flagged.length - 1);
+      }
+
+      const labels = pts.map(d => d.datetime);
+      const values = pts.map(d => d._val);
+
+      const ptColors = pts.map(d => d.isToday ? C_NEON : d.severity === 'severe' ? C_RED : d.severity === 'moderate' ? C_AMBER : C_CYAN);
+      const ptRadii = pts.map(d => d.isToday ? 8 : d.severity !== 'normal' ? 5 : 1.5);
+      const ptBorders = pts.map(d => d.isToday ? '#ffffff' : d.severity !== 'normal' ? C_PANEL : C_CYAN);
+
+      const varLabels = { temp: '°C', precip: 'mm', humidity: '%', windspeed: 'km/h', pressure: 'hPa' };
+      const unit = varLabels[variable] || '';
+
+      chartInst = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: variable.toUpperCase(),
+            data: values,
+            borderColor: 'rgba(0,229,255,0.5)',
+            backgroundColor: (ctx2) => {
+              const g = ctx2.chart.ctx.createLinearGradient(0, 0, 0, ctx2.chart.height);
+              g.addColorStop(0, 'rgba(0,229,255,0.08)');
+              g.addColorStop(1, 'rgba(0,229,255,0.0)');
+              return g;
+            },
+            borderWidth: 1.5,
+            tension: 0.3,
+            fill: true,
+            pointBackgroundColor: ptColors,
+            pointBorderColor: ptBorders,
+            pointBorderWidth: pts.map(d => d.isToday ? 2 : 1),
+            pointRadius: ptRadii,
+            pointHoverRadius: ptRadii.map(r => r + 3),
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: { duration: 300 },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#040a22',
+              titleColor: C_CYAN,
+              bodyColor: C_TEXT,
+              borderColor: C_CYAN,
+              borderWidth: 1,
+              padding: 10,
+              titleFont: { family: 'Orbitron, sans-serif', size: 11 },
+              bodyFont: { family: 'IBM Plex Mono, monospace', size: 11 },
+              callbacks: {
+                title: ctx2 => ctx2[0].label,
+                label: ctx2 => {
+                  const d = pts[ctx2.dataIndex];
+                  const lines = [
+                    ` ${variable.toUpperCase()}: ${d._val.toFixed(1)} ${unit}`,
+                    ` Z-SCORE:  ${d.zScore.toFixed(2)}`,
+                    ` VERDICT:  ${d.severity.toUpperCase()}`,
+                  ];
+                  if (d.isToday) lines.push(` ⚡ TODAY — LIVE READING`);
+                  return lines;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: C_MUTED, maxTicksLimit: 14, maxRotation: 35, font: { family: 'IBM Plex Mono, monospace', size: 10 } },
+              grid: { color: C_GRID }
+            },
+            y: {
+              ticks: {
+                color: C_MUTED, font: { family: 'IBM Plex Mono, monospace', size: 10 },
+                callback: v => v.toFixed(1) + ' ' + unit
+              },
+              grid: { color: C_GRID }
+            }
+          }
+        }
+      });
+    }
+
+    // ═══════════════════════════════════════════════
+    //  APP STATE & UI
+    // ═══════════════════════════════════════════════
+    let appData = [];
+    let activeVar = 'temp';
+    let kVal = 1.5;
+
+    const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const VARS = ['temp', 'precip', 'humidity', 'windspeed', 'pressure'];
+    const UNITS = { temp: '°C', precip: 'mm', humidity: '%', windspeed: 'km/h', pressure: 'hPa' };
+
+    // DOM refs
+    const $loading = document.getElementById('loading');
+    const $empty = document.getElementById('empty-state');
+    const $kSlider = document.getElementById('k-slider');
+    const $kDisplay = document.getElementById('k-display');
+    const $statusDot = document.getElementById('status-dot');
+    const $chartCity = document.getElementById('chart-city');
+    const $exportBtn = document.getElementById('export-btn');
+    const $toast = document.getElementById('toast');
+    const $toastMsg = document.getElementById('toast-msg');
+
+    function showToast(msg, duration = 5000) {
+      $toastMsg.textContent = msg;
+      $toast.classList.add('show');
+      setTimeout(() => $toast.classList.remove('show'), duration);
+    }
+
+    function setLoading(on) {
+      $loading.classList.toggle('hidden', !on);
+    }
+
+    function setStatus(state) {
+      $statusDot.className = 'status-dot' + (state ? ` ${state}` : '');
+    }
+
+    function processAndRender() {
+      if (!appData.length) return;
+      $empty.classList.add('hidden');
+
+      // Update all badges
+      VARS.forEach(v => {
+        const bl = computeBaselines(appData, v);
+        const fl = flagAnomalies(appData, v, bl, kVal);
+        const cnt = fl.filter(d => d.severity !== 'normal').length;
+        const badge = document.getElementById(`badge-${v}`);
+        badge.textContent = cnt || '';
+        badge.classList.toggle('show', cnt > 0);
+      });
+
+      // Render chart & summary for active variable
+      const baselines = computeBaselines(appData, activeVar);
+      const flagged = flagAnomalies(appData, activeVar, baselines, kVal);
+
+      renderChart(flagged, activeVar);
+      updateSummary(flagged);
+      $exportBtn.disabled = false;
+    }
+
+    function updateSummary(flagged) {
+      const today = flagged[flagged.length - 1];
+      if (!today) return;
+      const m = getMonth(today.datetime);
+      document.getElementById('sum-month').textContent = MONTHS[m];
+      document.getElementById('sum-today').textContent = today._val.toFixed(1) + ' ' + (UNITS[activeVar] || '');
+      document.getElementById('sum-mu').textContent = today.mu.toFixed(2) + ' ' + (UNITS[activeVar] || '');
+      document.getElementById('sum-sigma').textContent = today.sigma.toFixed(2);
+      document.getElementById('sum-bounds').textContent = `[${today.lo.toFixed(1)}, ${today.hi.toFixed(1)}]`;
+      document.getElementById('sum-z').textContent = today.zScore.toFixed(3);
+
+      const box = document.getElementById('verdict-box');
+      const label = document.getElementById('verdict-text');
+      box.className = `verdict-box ${today.severity}`;
+      label.className = `verdict-text ${today.severity}`;
+      label.textContent = today.severity === 'severe' ? '⚠ SEVERE ANOMALY' :
+        today.severity === 'moderate' ? '● MODERATE ANOMALY' : '✓ NORMAL';
+    }
+
+    // ── EVENT HANDLERS ────────────────────────────
+    document.getElementById('city-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const city = document.getElementById('city-input').value.trim();
+      if (!city) return;
+      setLoading(true); setStatus('');
+      try {
+        appData = await fetchWeatherData(city);
+        $chartCity.textContent = city.toUpperCase();
+        setStatus('active');
+        processAndRender();
+      } catch (err) {
+        setStatus('error');
+        showToast(err.message);
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    document.getElementById('demo-btn').addEventListener('click', () => {
+      setLoading(true); setStatus('');
+      setTimeout(() => {
+        appData = generateDemoData();
+        $chartCity.textContent = 'DEMO — SYNTHETIC DATA';
+        setStatus('active');
+        processAndRender();
+        setLoading(false);
+      }, 400);
+    });
+
+    document.getElementById('var-toggles').addEventListener('click', e => {
+      const pill = e.target.closest('.toggle-pill');
+      if (!pill) return;
+      document.querySelectorAll('.toggle-pill').forEach(p => p.classList.remove('active'));
+      pill.classList.add('active');
+      activeVar = pill.dataset.var;
+      if (appData.length) processAndRender();
+    });
+
+    $kSlider.addEventListener('input', () => {
+      kVal = parseFloat($kSlider.value);
+      $kDisplay.textContent = `k = ${kVal.toFixed(1)}`;
+      // update slider gradient fill
+      const pct = ((kVal - 1.0) / 2.0) * 100;
+      $kSlider.style.setProperty('--pct', pct + '%');
+      if (appData.length) processAndRender();
+    });
+
+    // CSV Upload
+    const $dropZone = document.getElementById('drop-zone');
+    const $csvInput = document.getElementById('csv-input');
+
+    $dropZone.addEventListener('dragover', e => { e.preventDefault(); $dropZone.classList.add('dragover'); });
+    $dropZone.addEventListener('dragleave', () => $dropZone.classList.remove('dragover'));
+    $dropZone.addEventListener('drop', e => {
+      e.preventDefault(); $dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files[0]) parseCSV(e.dataTransfer.files[0]);
+    });
+    $csvInput.addEventListener('change', e => { if (e.target.files[0]) parseCSV(e.target.files[0]); });
+
+    function parseCSV(file) {
+      setLoading(true);
+      Papa.parse(file, {
+        header: true, skipEmptyLines: true,
+        complete(res) {
+          const required = ['datetime', 'temp', 'precip', 'humidity', 'windspeed', 'pressure'];
+          const missing = required.filter(c => !(c in (res.data[0] || {})));
+          if (missing.length) { showToast(`CSV missing columns: ${missing.join(', ')}`); setLoading(false); return; }
+          appData = res.data.map(d => ({
+            datetime: d.datetime,
+            temp: parseFloat(d.temp) || 0,
+            precip: parseFloat(d.precip) || 0,
+            humidity: parseFloat(d.humidity) || 0,
+            windspeed: parseFloat(d.windspeed) || 0,
+            pressure: parseFloat(d.pressure) || 0,
+          })).sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+          $chartCity.textContent = file.name.toUpperCase();
+          setStatus('active');
+          processAndRender();
+          setLoading(false);
+        },
+        error() { showToast('Failed to parse CSV.'); setLoading(false); }
+      });
+    }
+
+    // CSV Export
+    $exportBtn.addEventListener('click', () => {
+      if (!appData.length) return;
+      const bl = computeBaselines(appData, activeVar);
+      const fl = flagAnomalies(appData, activeVar, bl, kVal);
+      const anomalies = fl
+        .filter(d => d.severity !== 'normal')
+        .map(d => ({
+          date: d.datetime,
+          variable: activeVar,
+          value: d._val,
+          unit: UNITS[activeVar] || '',
+          z_score: d.zScore.toFixed(3),
+          lower_bound: d.lo.toFixed(2),
+          upper_bound: d.hi.toFixed(2),
+          severity: d.severity.toUpperCase(),
+        }));
+      if (!anomalies.length) { showToast('No anomalies to export at current sensitivity.'); return; }
+      const csv = Papa.unparse(anomalies);
+      const a = Object.assign(document.createElement('a'), {
+        href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })),
+        download: `anomalies_${activeVar}_k${kVal}.csv`,
+      });
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    });
+    // ═══════════════════════════════════════════════
+    //  BULK FETCH SCRIPT (BROWSER SAFE)
+    // ═══════════════════════════════════════════════
+    const presetLocations = ["Bangalore", "Mumbai", "Kerala", "Kolkata"];
+    const elementsList = "datetimeEpoch,name,resolvedAddress,tempmax,tempmin,temp,humidity,precip,precipprob,windspeed,winddir,visibility,severerisk,degreedays,accdegreedays";
+
+    async function fetchConsoleWeatherData(location) {
+      // Utilizing the browser's native window.fetch and the API_KEY already defined in your app
+      const url = `https://weather.visualcrossing.com/VisualCrossingWebServices/rest/services/timeline/${encodeURIComponent(location)}?unitGroup=metric&key=${API_KEY}&contentType=json&elements=${elementsList}`;
+
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const data = await response.json();
+        console.log(`Weather data for ${location}:`, data);
+      } catch (error) {
+        console.error(`Error fetching data for ${location}:`, error);
+      }
+    }
+
+    async function fetchWeatherForAllLocations() {
+      console.log("Starting bulk weather fetch...");
+      for (const location of presetLocations) {
+        await fetchConsoleWeatherData(location);
+      }
+      console.log("Bulk fetch complete.");
+    }
+
+    // Call the function (You can trigger this via a button later, or let it run on page load)
+    // fetchWeatherForAllLocations();
+  </script>
+
+</body>
+
+</html>
